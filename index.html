@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <title>منصة ملاعب 2026 - نظام العضوية</title>
+    <style>
+        :root { --main: #27ae60; --dark: #1a252f; --voda: #e60000; }
+        body { font-family: 'Segoe UI', sans-serif; background: #f4f7f6; margin: 0; direction: rtl; }
+        header { background: var(--dark); color: white; padding: 15px; display: flex; justify-content: space-between; align-items: center; px: 5%; }
+        .container { padding: 20px; max-width: 1200px; margin: auto; }
+        
+        /* Auth Styles */
+        .auth-container { max-width: 400px; margin: 50px auto; background: white; padding: 30px; border-radius: 10px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+        .hidden { display: none; }
+        
+        /* Grid & Cards */
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; }
+        .card { background: white; border-radius: 12px; overflow: hidden; border: 1px solid #ddd; }
+        .card img { width: 100%; height: 180px; object-fit: cover; }
+        .card-body { padding: 15px; }
+        
+        /* Buttons */
+        .btn { background: var(--main); color: white; border: none; width: 100%; padding: 12px; border-radius: 5px; cursor: pointer; font-weight: bold; }
+        .btn-logout { background: #e74c3c; padding: 5px 15px; width: auto; font-size: 0.8rem; }
+        .whatsapp-btn { background: #25d366; color: white; border: none; width: 100%; padding: 12px; border-radius: 5px; cursor: pointer; font-weight: bold; margin-top: 10px; }
+
+        /* Modal */
+        .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); justify-content: center; align-items: center; z-index: 100; }
+        .modal-content { background: white; padding: 25px; border-radius: 15px; width: 380px; }
+        input, select { width: 100%; padding: 10px; margin: 10px 0; border-radius: 5px; border: 1px solid #ddd; box-sizing: border-box; }
+        
+        .pay-box { background: #fff5f5; border: 2px dashed var(--voda); padding: 15px; border-radius: 8px; text-align: center; margin: 15px 0; }
+        .voda-num { color: var(--voda); font-size: 1.3rem; font-weight: bold; display: block; }
+    </style>
+</head>
+<body>
+
+<div id="authPage" class="auth-container">
+    <h2 id="authTitle">تسجيل الدخول</h2>
+    <input type="email" id="authEmail" placeholder="البريد الإلكتروني">
+    <input type="password" id="authPass" placeholder="كلمة المرور">
+    <button class="btn" id="mainAuthBtn" onclick="handleAuth()">دخول</button>
+    <p style="text-align:center; cursor:pointer; color: blue;" onclick="toggleAuthMode()" id="toggleText">ليس لديك حساب؟ إنشاء حساب جديد</p>
+</div>
+
+<div id="mainApp" class="hidden">
+    <header>
+        <div class="logo">⚽ مركز شباب اجياد 2026</div>
+        <div>
+            <span id="welcomeUser"></span>
+            <button class="btn btn-logout" onclick="logout()">خروج</button>
+        </div>
+    </header>
+
+    <div class="container">
+        <h2>الملاعب المتاحة للحجز</h2>
+        <div class="grid" id="stadiumsGrid"></div>
+    </div>
+</div>
+
+<div id="bookingModal" class="modal">
+    <div class="modal-content">
+        <h3 id="modalStadiumName"></h3>
+        <label>اختر التاريخ:</label>
+        <input type="date" id="bookDate" min="2026-01-01" max="2026-12-31" onchange="updateTimes()">
+        
+        <label>اختر الساعة:</label>
+        <select id="bookTime"></select>
+
+        <div class="pay-box">
+            <p>حول مبلغ <span id="priceLabel"></span> ج.م لـ:</p>
+            <span class="voda-num">01105331753</span>
+            <input type="file" id="screenshot" style="margin-top:10px;">
+            <small>ارفع سكرين شوت التحويل</small>
+        </div>
+
+        <button class="whatsapp-btn" onclick="confirmAndWhatsApp()">تأكيد وإرسال للواتساب ✅</button>
+        <button onclick="closeModal()" style="width:100%; background:none; border:none; color:gray; cursor:pointer; margin-top:10px;">إلغاء</button>
+    </div>
+</div>
+
+<script>
+    // --- بيانات وهمية ونظام الحسابات ---
+    let isLoginMode = true;
+    let currentUser = JSON.parse(sessionStorage.getItem('loggedUser')) || null;
+
+    const stadiums = [
+        { id: 1, name: "ملعب  اجياد", price: 200, img: "img/download (3).jpg" },
+    ];
+
+    const hours = ["04:00 PM", "05:00 PM", "06:00 PM", "07:00 PM", "08:00 PM", "09:00 PM", "10:00 PM", "11:00 PM"];
+    let activeStadium = null;
+
+    // --- وظائف العضوية ---
+    function toggleAuthMode() {
+        isLoginMode = !isLoginMode;
+        document.getElementById('authTitle').innerText = isLoginMode ? "تسجيل الدخول" : "إنشاء حساب جديد";
+        document.getElementById('mainAuthBtn').innerText = isLoginMode ? "دخول" : "تسجيل";
+        document.getElementById('toggleText').innerText = isLoginMode ? "ليس لديك حساب؟ إنشاء حساب جديد" : "لديك حساب بالفعل؟ سجل دخولك";
+    }
+
+    function handleAuth() {
+        const email = document.getElementById('authEmail').value;
+        const pass = document.getElementById('authPass').value;
+        if(!email || !pass) return alert("أكمل البيانات!");
+
+        let users = JSON.parse(localStorage.getItem('platform_users')) || [];
+
+        if(isLoginMode) {
+            const user = users.find(u => u.email === email && u.pass === pass);
+            if(user) { loginSuccess(user); } else { alert("ركز ف الباسوورد او الايميل ينجم!"); }
+        } else {
+            if(users.find(u => u.email === email)) return alert("حد كان مسجل بالايميل يسطا!");
+            const newUser = { email, pass };
+            users.push(newUser);
+            localStorage.setItem('platform_users', JSON.stringify(users));
+            loginSuccess(newUser);
+        }
+    }
+
+    function loginSuccess(user) {
+        currentUser = user;
+        sessionStorage.setItem('loggedUser', JSON.stringify(user));
+        document.getElementById('authPage').classList.add('hidden');
+        document.getElementById('mainApp').classList.remove('hidden');
+        document.getElementById('welcomeUser').innerText = `أهلاً: ${user.email}`;
+        renderStadiums();
+    }
+
+    function logout() {
+        sessionStorage.removeItem('loggedUser');
+        location.reload();
+    }
+
+    // --- وظائف المنصة ---
+    function renderStadiums() {
+        document.getElementById('stadiumsGrid').innerHTML = stadiums.map(s => `
+            <div class="card">
+                <img src="${s.img}">
+                <div class="card-body">
+                    <h3>${s.name}</h3>
+                    <p>السعر: ${s.price} ج.م</p>
+                    <button class="btn" onclick="openBooking(${s.id})">حجز الآن</button>
+                </div>
+            </div>
+        `).join('');
+    }
+
+    function openBooking(id) {
+        activeStadium = stadiums.find(s => s.id === id);
+        document.getElementById('modalStadiumName').innerText = activeStadium.name;
+        document.getElementById('priceLabel').innerText = activeStadium.price;
+        document.getElementById('bookingModal').style.display = 'flex';
+        updateTimes();
+    }
+
+    function closeModal() { document.getElementById('bookingModal').style.display = 'none'; }
+
+    function updateTimes() {
+        const date = document.getElementById('bookDate').value;
+        const timeSelect = document.getElementById('bookTime');
+        timeSelect.innerHTML = "";
+        const bookings = JSON.parse(localStorage.getItem('global_bookings')) || [];
+
+        hours.forEach(h => {
+            const isBooked = bookings.some(b => b.sid === activeStadium.id && b.date === date && b.time === h);
+            const opt = document.createElement('option');
+            opt.value = h;
+            opt.text = isBooked ? h + " (محجوز ❌)" : h;
+            opt.disabled = isBooked;
+            timeSelect.appendChild(opt);
+        });
+    }
+
+    function confirmAndWhatsApp() {
+        const date = document.getElementById('bookDate').value;
+        const time = document.getElementById('bookTime').value;
+        const file = document.getElementById('screenshot').files[0];
+
+        if(!date || !file) return alert("أكمل بيانات الحجز وارفع السكرين شوت!");
+
+        // حفظ الحجز لقفل الميعاد
+        const bookings = JSON.parse(localStorage.getItem('global_bookings')) || [];
+        bookings.push({ sid: activeStadium.id, date, time, user: currentUser.email });
+        localStorage.setItem('global_bookings', JSON.stringify(bookings));
+
+        // التحويل للواتساب
+        const myNum = "201114209242";
+        const msg = `حجز جديد من المنصة 🚀\n\n👤 المستخدم: ${currentUser.email}\n🏟️ الملعب: ${activeStadium.name}\n📅 التاريخ: ${date}\n⏰ الساعة: ${time}\n💰 المبلغ: ${activeStadium.price} ج.م\n✅ مرفق سكرين شوت الدفع.`;
+        
+        window.open(`https://wa.me/${myNum}?text=${encodeURIComponent(msg)}`, '_blank');
+        closeModal();
+    }
+
+    // التحقق من الجلسة عند فتح الصفحة
+    if(currentUser) loginSuccess(currentUser);
+</script>
+</body>
+</html>
